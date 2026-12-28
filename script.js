@@ -9,9 +9,12 @@ const sort = document.querySelector("#sort");
 const cart = document.querySelector("#cart");
 const cartSummary = document.querySelector("#cartSummary");
 const clearCartButton = document.querySelector("#clearCart");
+const totals = document.querySelector("#totals");
+const deliveryInputs = document.querySelectorAll('input[name="delivery"]');
 
 let initialDataset = [];
 let cartItems = [];
+let delivery = false;
 
 async function showProducts() {
     summary.innerHTML = "";
@@ -224,6 +227,19 @@ function clearCart() {
     renderCart();
 }
 
+function getDiscount(goodsSum) {
+    if (goodsSum < 2000) return 0;
+    if (goodsSum < 5000) return 5;
+    if (goodsSum < 10000) return 10;
+    return 15;
+}
+
+function getDelivery(sumWithDiscount, isDelivery) {
+    if (!isDelivery) return 0;
+    if (sumWithDiscount >= 5000) return 0;
+    return 350;
+}
+
 function renderCart() {
     cart.innerHTML = "";
 
@@ -232,18 +248,21 @@ function renderCart() {
         p.textContent = "Корзина пуста";
         cart.append(p);
         cartSummary.textContent = "Товаров в корзине: 0 наименований, 0 шт.";
+        totals.innerHTML = "";
         return;
     }
 
     let units = 0;
+    let goodsSum = 0;
 
     cartItems.forEach((item) => {
         units = units + item.quantity;
+        goodsSum = goodsSum + item.price * item.quantity;
 
         const row = document.createElement("div");
 
         const title = document.createElement("p");
-        title.textContent = item.title + " — " + item.price + " руб.";
+        title.textContent = item.title + " — " + item.price.toFixed(2) + " руб. × " + item.quantity + " = " + (item.price * item.quantity).toFixed(2) + " руб.";
 
         const quantity = document.createElement("p");
         quantity.textContent = "Количество: " + item.quantity + " шт.";
@@ -271,9 +290,38 @@ function renderCart() {
     });
 
     cartSummary.textContent = "Товаров в корзине: " + cartItems.length + " наименований, " + units + " шт.";
+
+    const percent = getDiscount(goodsSum);
+    const discountSum = goodsSum * percent / 100;
+    const sumWithDiscount = goodsSum - discountSum;
+    const deliverySum = getDelivery(sumWithDiscount, delivery);
+    const totalSum = sumWithDiscount + deliverySum;
+
+    totals.innerHTML = "";
+
+    const p1 = document.createElement("p");
+    p1.textContent = "Общая стоимость товаров: " + goodsSum.toFixed(2) + " руб.";
+
+    const p2 = document.createElement("p");
+    p2.textContent = "Размер скидки: " + discountSum.toFixed(2) + " руб. (" + percent + "%)";
+
+    const p3 = document.createElement("p");
+    p3.textContent = "Стоимость доставки: " + deliverySum.toFixed(2) + " руб.";
+
+    const p4 = document.createElement("p");
+    p4.textContent = "Итоговая сумма заказа: " + totalSum.toFixed(2) + " руб.";
+
+    totals.append(p1, p2, p3, p4);
 }
 
 clearCartButton.addEventListener("click", clearCart);
+
+deliveryInputs.forEach((input) => {
+    input.addEventListener("change", function () {
+        delivery = document.querySelector('input[name="delivery"]:checked').value === "delivery";
+        renderCart();
+    });
+});
 
 search.addEventListener("input", renderProducts);
 category.addEventListener("change", renderProducts);
