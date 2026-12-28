@@ -6,7 +6,12 @@ const search = document.querySelector("#search");
 const category = document.querySelector("#category");
 const sort = document.querySelector("#sort");
 
+const cart = document.querySelector("#cart");
+const cartSummary = document.querySelector("#cartSummary");
+const clearCartButton = document.querySelector("#clearCart");
+
 let initialDataset = [];
+let cartItems = [];
 
 async function showProducts() {
     summary.innerHTML = "";
@@ -131,13 +136,148 @@ function renderProducts() {
         stock.textContent = "Количество: " + item.stock + " шт. — " + stockStatus(item.stock);
         stock.style.color = stockColor(item.stock);
 
-        card.append(title, cat, price, stock);
+        const addButton = document.createElement("button");
+        addButton.textContent = "Добавить в корзину";
+        addButton.disabled = item.stock === 0;
+        addButton.addEventListener("click", function () {
+            addToCart(item);
+        });
+
+        card.append(title, cat, price, stock, addButton);
         products.append(card);
     });
 }
+
+function findProduct(id) {
+    return initialDataset.find(function (item) {
+        return item.id === id;
+    });
+}
+
+function findCartItem(id) {
+    return cartItems.find(function (item) {
+        return item.id === id;
+    });
+}
+
+function addToCart(product) {
+    if (product.stock === 0) {
+        message.textContent = "Товара нет в наличии";
+        return;
+    }
+
+    const item = findCartItem(product.id);
+
+    if (item) {
+        if (item.quantity >= product.stock) {
+            message.textContent = "Нельзя превысить остаток на складе";
+            return;
+        }
+        item.quantity = item.quantity + 1;
+    } else {
+        cartItems.push({
+            id: product.id,
+            title: product.title,
+            price: product.price,
+            quantity: 1
+        });
+    }
+
+    message.textContent = "";
+    renderCart();
+}
+
+function changeQuantity(id, delta) {
+    const item = findCartItem(id);
+    const product = findProduct(id);
+
+    if (!item || !product) {
+        return;
+    }
+
+    const next = item.quantity + delta;
+
+    if (next <= 0) {
+        removeFromCart(id);
+        return;
+    }
+
+    if (next > product.stock) {
+        message.textContent = "Нельзя превысить остаток на складе";
+        return;
+    }
+
+    item.quantity = next;
+    message.textContent = "";
+    renderCart();
+}
+
+function removeFromCart(id) {
+    cartItems = cartItems.filter(function (item) {
+        return item.id !== id;
+    });
+    renderCart();
+}
+
+function clearCart() {
+    cartItems = [];
+    renderCart();
+}
+
+function renderCart() {
+    cart.innerHTML = "";
+
+    if (cartItems.length === 0) {
+        const p = document.createElement("p");
+        p.textContent = "Корзина пуста";
+        cart.append(p);
+        cartSummary.textContent = "Товаров в корзине: 0 наименований, 0 шт.";
+        return;
+    }
+
+    let units = 0;
+
+    cartItems.forEach((item) => {
+        units = units + item.quantity;
+
+        const row = document.createElement("div");
+
+        const title = document.createElement("p");
+        title.textContent = item.title + " — " + item.price + " руб.";
+
+        const quantity = document.createElement("p");
+        quantity.textContent = "Количество: " + item.quantity + " шт.";
+
+        const minusButton = document.createElement("button");
+        minusButton.textContent = "-";
+        minusButton.addEventListener("click", function () {
+            changeQuantity(item.id, -1);
+        });
+
+        const plusButton = document.createElement("button");
+        plusButton.textContent = "+";
+        plusButton.addEventListener("click", function () {
+            changeQuantity(item.id, 1);
+        });
+
+        const removeButton = document.createElement("button");
+        removeButton.textContent = "Удалить";
+        removeButton.addEventListener("click", function () {
+            removeFromCart(item.id);
+        });
+
+        row.append(title, quantity, minusButton, plusButton, removeButton);
+        cart.append(row);
+    });
+
+    cartSummary.textContent = "Товаров в корзине: " + cartItems.length + " наименований, " + units + " шт.";
+}
+
+clearCartButton.addEventListener("click", clearCart);
 
 search.addEventListener("input", renderProducts);
 category.addEventListener("change", renderProducts);
 sort.addEventListener("change", renderProducts);
 
 showProducts();
+renderCart();
