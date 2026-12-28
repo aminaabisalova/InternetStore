@@ -9,12 +9,14 @@ const sort = document.querySelector("#sort");
 const cart = document.querySelector("#cart");
 const cartSummary = document.querySelector("#cartSummary");
 const clearCartButton = document.querySelector("#clearCart");
+const checkoutButton = document.querySelector("#checkout");
 const totals = document.querySelector("#totals");
 const deliveryInputs = document.querySelectorAll('input[name="delivery"]');
 
 let initialDataset = [];
 let cartItems = [];
 let delivery = false;
+let isOrdering = false;
 
 async function showProducts() {
     summary.innerHTML = "";
@@ -141,7 +143,7 @@ function renderProducts() {
 
         const addButton = document.createElement("button");
         addButton.textContent = "Добавить в корзину";
-        addButton.disabled = item.stock === 0;
+        addButton.disabled = item.stock === 0 || isOrdering;
         addButton.addEventListener("click", function () {
             addToCart(item);
         });
@@ -164,6 +166,10 @@ function findCartItem(id) {
 }
 
 function addToCart(product) {
+    if (isOrdering) {
+        return;
+    }
+
     if (product.stock === 0) {
         message.textContent = "Товара нет в наличии";
         return;
@@ -191,6 +197,10 @@ function addToCart(product) {
 }
 
 function changeQuantity(id, delta) {
+    if (isOrdering) {
+        return;
+    }
+
     const item = findCartItem(id);
     const product = findProduct(id);
 
@@ -216,6 +226,10 @@ function changeQuantity(id, delta) {
 }
 
 function removeFromCart(id) {
+    if (isOrdering) {
+        return;
+    }
+
     cartItems = cartItems.filter(function (item) {
         return item.id !== id;
     });
@@ -223,6 +237,10 @@ function removeFromCart(id) {
 }
 
 function clearCart() {
+    if (isOrdering) {
+        return;
+    }
+
     cartItems = [];
     renderCart();
 }
@@ -269,18 +287,21 @@ function renderCart() {
 
         const minusButton = document.createElement("button");
         minusButton.textContent = "-";
+        minusButton.disabled = isOrdering;
         minusButton.addEventListener("click", function () {
             changeQuantity(item.id, -1);
         });
 
         const plusButton = document.createElement("button");
         plusButton.textContent = "+";
+        plusButton.disabled = isOrdering;
         plusButton.addEventListener("click", function () {
             changeQuantity(item.id, 1);
         });
 
         const removeButton = document.createElement("button");
         removeButton.textContent = "Удалить";
+        removeButton.disabled = isOrdering;
         removeButton.addEventListener("click", function () {
             removeFromCart(item.id);
         });
@@ -314,7 +335,79 @@ function renderCart() {
     totals.append(p1, p2, p3, p4);
 }
 
+async function checkoutOrder() {
+     if (isOrdering) {
+        return;
+    }
+
+    if (cartItems.length === 0) {
+        cartSummary.textContent = "Нельзя оформить пустой заказ";
+        return;
+    }
+
+    let goodsSum = 0;
+
+    cartItems.forEach((item) => {
+        goodsSum = goodsSum + item.price * item.quantity;
+    });
+
+    const percent = getDiscount(goodsSum);
+    const discountSum = goodsSum * percent / 100;
+    const sumWithDiscount = goodsSum - discountSum;
+    const deliverySum = getDelivery(sumWithDiscount, delivery);
+    const totalSum = sumWithDiscount + deliverySum;
+
+    const items = [];
+
+    cartItems.forEach((item) => {
+        items.push({
+            id: item.id,
+            quantity: item.quantity
+        });
+    });
+
+    const body = {
+        items: items,
+        delivery: delivery,
+        totalPrice: totalSum,
+        createdAt: new Date().toISOString()
+    };
+
+    isOrdering = true;
+    message.textContent = "Оформление заказа...";
+    renderProducts();
+    renderCart();
+
+    const response = await window.apiFetch("/orders", {
+        method: "POST",
+        body: JSON.stringify(body)
+    });
+
+    if (!response.ok) {
+        const data = await response.json();
+        isOrdering = false;
+        message.textContent = "Ошибка оформления заказа: " + data.error;
+        renderProducts();
+        renderCart();
+        return;
+    }
+
+    cartItems.forEach((item) => {
+        const product = findProduct(item.id);
+        if (product) {
+            product.stock = product.stock - item.quantity;
+        }
+    });
+
+    cartItems = [];
+    isOrdering = false;
+    message.textContent = "Заказ оформлен";
+    renderProducts();
+    renderCart();
+}
+
 clearCartButton.addEventListener("click", clearCart);
+checkoutButton.addEventListener("click", checkoutOrder);
 
 deliveryInputs.forEach((input) => {
     input.addEventListener("change", function () {
