@@ -2,6 +2,10 @@ const message = document.querySelector("#message");
 const summary = document.querySelector("#summary");
 const products = document.querySelector("#products");
 
+const search = document.querySelector("#search");
+const category = document.querySelector("#category");
+const sort = document.querySelector("#sort");
+
 let initialDataset = [];
 
 async function showProducts() {
@@ -19,7 +23,8 @@ async function showProducts() {
     initialDataset = await response.json();
 
     showSummary(initialDataset);
-    showProductsList(initialDataset);
+    renderCategories(initialDataset);
+    renderProducts();
     message.textContent = "";
 }
 
@@ -47,29 +52,92 @@ function showSummary(items) {
     summary.append(p1, p2);
 }
 
-function showProductsList(items) {
+function renderCategories(items) {
+    const categories = [];
+
     items.forEach((item) => {
+        if (!categories.includes(item.category)) {
+            categories.push(item.category);
+        }
+    });
+
+    categories.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        category.append(option);
+    });
+}
+
+function stockStatus(stock) {
+    if (stock === 0) return "Нет в наличии";
+    if (stock <= 2) return "Заканчивается";
+    return "В наличии";
+}
+
+function stockColor(stock) {
+    if (stock === 0) return "red";
+    if (stock <= 2) return "orange";
+    return "green";
+}
+
+function renderProducts() {
+    products.innerHTML = "";
+
+    let list = [];
+
+    initialDataset.forEach((item) => {
+        list.push(item);
+    });
+
+    const name = search.value.toLowerCase();
+
+    if (name !== "") {
+        list = list.filter((item) => item.title.toLowerCase().includes(name));
+    }
+
+    if (category.value !== "") {
+        list = list.filter((item) => item.category === category.value);
+    }
+
+    if (sort.value === "asc") {
+        list.sort(function (a, b) { return a.price - b.price; });
+    }
+
+    if (sort.value === "desc") {
+        list.sort(function (a, b) { return b.price - a.price; });
+    }
+
+    if (list.length === 0) {
+        const p = document.createElement("p");
+        p.textContent = "Товары не найдены";
+        products.append(p);
+        return;
+    }
+
+    list.forEach((item) => {
         const card = document.createElement("div");
 
         const title = document.createElement("h3");
         title.textContent = item.title;
 
-        const category = document.createElement("p");
-        category.textContent = "Категория: " + item.category;
+        const cat = document.createElement("p");
+        cat.textContent = "Категория: " + item.category;
 
         const price = document.createElement("p");
         price.textContent = "Стоимость: " + item.price + " руб.";
 
         const stock = document.createElement("p");
-        if (item.stock > 0) {
-            stock.textContent = "В наличии: " + item.stock + " шт.";
-        } else {
-            stock.textContent = "Нет в наличии";
-        }
+        stock.textContent = "Количество: " + item.stock + " шт. — " + stockStatus(item.stock);
+        stock.style.color = stockColor(item.stock);
 
-        card.append(title, category, price, stock);
+        card.append(title, cat, price, stock);
         products.append(card);
     });
 }
+
+search.addEventListener("input", renderProducts);
+category.addEventListener("change", renderProducts);
+sort.addEventListener("change", renderProducts);
 
 showProducts();
