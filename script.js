@@ -12,11 +12,41 @@ const clearCartButton = document.querySelector("#clearCart");
 const checkoutButton = document.querySelector("#checkout");
 const totals = document.querySelector("#totals");
 const deliveryInputs = document.querySelectorAll('input[name="delivery"]');
+const ordersBlock = document.querySelector("#orders");
 
 let initialDataset = [];
 let cartItems = [];
 let delivery = false;
 let isOrdering = false;
+let orders = [];
+
+const STORAGE_KEY = "application_records_v2";
+
+function saveState() {
+    const stockMap = {};
+
+    initialDataset.forEach((item) => {
+        stockMap[item.id] = item.stock;
+    });
+
+    const state = {
+        orders: orders,
+        cartItems: cartItems,
+        stock: stockMap
+    };
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function loadState() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+
+    if (!raw) {
+        return null;
+    }
+
+    return JSON.parse(raw);
+}
 
 async function showProducts() {
     summary.innerHTML = "";
@@ -32,9 +62,31 @@ async function showProducts() {
 
     initialDataset = await response.json();
 
+    const saved = loadState();
+
+    if (saved) {
+        if (saved.orders) {
+            orders = saved.orders;
+        }
+
+        if (saved.cartItems) {
+            cartItems = saved.cartItems;
+        }
+
+        if (saved.stock) {
+            initialDataset.forEach((item) => {
+                if (saved.stock[item.id] !== undefined) {
+                    item.stock = saved.stock[item.id];
+                }
+            });
+        }
+    }
+
     showSummary(initialDataset);
     renderCategories(initialDataset);
     renderProducts();
+    renderCart();
+    renderOrders();
     message.textContent = "";
 }
 
@@ -193,6 +245,7 @@ function addToCart(product) {
     }
 
     message.textContent = "";
+    saveState();
     renderCart();
 }
 
@@ -222,6 +275,7 @@ function changeQuantity(id, delta) {
 
     item.quantity = next;
     message.textContent = "";
+    saveState();
     renderCart();
 }
 
@@ -233,6 +287,7 @@ function removeFromCart(id) {
     cartItems = cartItems.filter(function (item) {
         return item.id !== id;
     });
+    saveState();
     renderCart();
 }
 
@@ -242,6 +297,7 @@ function clearCart() {
     }
 
     cartItems = [];
+    saveState();
     renderCart();
 }
 
@@ -335,13 +391,111 @@ function renderCart() {
     totals.append(p1, p2, p3, p4);
 }
 
+function renderOrders() {
+    ordersBlock.innerHTML = "";
+
+    if (orders.length === 0) {
+        const p = document.createElement("p");
+        p.textContent = "Заказов пока нет";
+        ordersBlock.append(p);
+        return;
+    }
+
+    for (let i = orders.length - 1; i >= 0; i--) {
+        const order = orders[i];
+        const block = document.createElement("div");
+
+        const date = new Date(order.createdAt);
+        const dateText = date.toLocaleString("ru-RU");
+
+        const p1 = document.createElement("p");
+        p1.textContent = "Дата: " + dateText;
+
+        const p2 = document.createElement("p");
+        p2.textContent = "Способ получения: " + (order.delivery ? "Доставка" : "Самовывоз");
+
+        const p3 = document.createElement("p");
+        p3.textContent = "Итоговая сумма: " + order.totalPrice.toFixed(2) + " руб.";
+
+        const p4 = document.createElement("p");
+        p4.textContent = "Размер скидки: " + order.discount.toFixed(2) + " руб.";
+
+        const itemsText = document.createElement("p");
+        let text = "Товары: ";
+
+        order.items.forEach((item, index) => {
+            if (index > 0) {
+                text = text + ", ";
+            }
+            text = text + item.title + " — " + item.quantity + " шт. × " + item.price.toFixed(2) + " руб.";
+        });
+
+        itemsText.textContent = text;
+
+        const repeatButton = document.createElement("button");
+        repeatButton.textContent = "Добавить товары в корзину";
+        repeatButton.addEventListener("click", function () {
+            addOrderToCart(order);
+        });
+
+        block.append(p1, p2, p3, p4, itemsText, repeatButton);
+        ordersBlock.append(block);
+    }
+}
+
+function addOrderToCart(order) {
+    if (isOrdering) {
+        return;
+    }
+
+    order.items.forEach((item) => {
+        const product = findProduct(item.id);
+
+        if (!product) {
+            return;
+        }
+
+        if (product.stock === 0) {
+            return;
+        }
+
+        const existing = findCartItem(item.id);
+        const current = existing ? existing.quantity : 0;
+        const maxAdd = product.stock - current;
+
+        if (maxAdd <= 0) {
+            return;
+        }
+
+        let toAdd = item.quantity;
+
+        if (toAdd > maxAdd) {
+            toAdd = maxAdd;
+        }
+
+        if (existing) {
+            existing.quantity = existing.quantity + toAdd;
+        } else {
+            cartItems.push({
+                id: product.id,
+                title: product.title,
+                price: product.price,
+                quantity: toAdd
+            });
+        }
+    });
+
+    saveState();
+    renderCart();
+}
+
 async function checkoutOrder() {
-     if (isOrdering) {
+    if (isOrdering) {
         return;
     }
 
     if (cartItems.length === 0) {
-        cartSummary.textContent = "Нельзя оформить пустой заказ";
+        message.textContent = "Нельзя оформить пустой заказ";
         return;
     }
 
@@ -362,7 +516,9 @@ async function checkoutOrder() {
     cartItems.forEach((item) => {
         items.push({
             id: item.id,
-            quantity: item.quantity
+            quantity: item.quantity,
+            title: item.title,
+            price: item.price
         });
     });
 
@@ -399,11 +555,22 @@ async function checkoutOrder() {
         }
     });
 
+    const savedOrder = {
+        items: items,
+        delivery: delivery,
+        totalPrice: totalSum,
+        discount: discountSum,
+        createdAt: body.createdAt
+    };
+
+    orders.push(savedOrder);
     cartItems = [];
     isOrdering = false;
     message.textContent = "Заказ оформлен";
+    saveState();
     renderProducts();
     renderCart();
+    renderOrders();
 }
 
 clearCartButton.addEventListener("click", clearCart);
@@ -421,4 +588,3 @@ category.addEventListener("change", renderProducts);
 sort.addEventListener("change", renderProducts);
 
 showProducts();
-renderCart();
